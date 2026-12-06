@@ -5,7 +5,13 @@ name: release
 #   2. git commit -am "chore: release v0.1.1"
 #   3. git tag v0.1.1 && git push origin main --tags
 #
-# Requires one repository secret: NPM_TOKEN (Settings -> Secrets and variables -> Actions).
+# Authentication, in order of preference:
+#   a) OIDC trusted publishing — no secret at all. On npmjs.com open the package ->
+#      Settings -> Trusted publishing and add owner=intisor, repository=<this repo>,
+#      workflow=release.yml. Then delete the NPM_TOKEN secret here.
+#   b) An NPM_TOKEN repository secret (Settings -> Secrets and variables -> Actions).
+#      Needed only to claim a package name for the first time.
+# The workflow detects which one is available; the publish step is identical either way.
 #
 # "Run workflow" in the Actions tab is a dry run: it verifies and packs, and never publishes.
 
@@ -60,15 +66,26 @@ jobs:
           node-version: 22
           registry-url: https://registry.npmjs.org
 
-      - name: Publish to npm
+      - name: Pick the npm that supports trusted publishing
+        run: npm install --global npm@^11.5.1
+
+      # With a token, setup-node's .npmrc already carries the Bearer header.
+      # Without one, that .npmrc would send an empty token and get a 401, so it is replaced
+      # with a registry-only config and npm authenticates over OIDC instead.
+      - name: Registry auth
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "::error::NPM_TOKEN is not set. Add it under Settings -> Secrets and variables -> Actions."
-            exit 1
+          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "auth: NPM_TOKEN secret"
+          else
+            printf 'registry=https://registry.npmjs.org/\n' > "$RUNNER_TEMP/npmrc-oidc"
+            echo "NPM_CONFIG_USERCONFIG=$RUNNER_TEMP/npmrc-oidc" >> "$GITHUB_ENV"
+            echo "auth: OIDC trusted publishing"
           fi
 
+      - name: Publish to npm
+        run: |
           name="$(node -p "require('./package.json').name")"
           version="${GITHUB_REF_NAME#v}"
 
@@ -77,7 +94,11 @@ jobs:
             exit 0
           fi
 
-          npm publish --provenance --access public
+          npm publish --provenance --access public || {
+            echo "::error::Publish failed. Either set the NPM_TOKEN secret, or add a trusted"
+            echo "::error::publisher for this repository on npmjs.com (package -> Settings)."
+            exit 1
+          }
 
       - name: Release notes
         env:
