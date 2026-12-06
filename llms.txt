@@ -1,0 +1,92 @@
+# politeness
+
+> A pacing policy for anything your program does on someone else's server. Pure functions,
+> zero dependencies, no timers, no storage.
+
+Canonical machine-readable spec. Package: `politeness` (npm). Entry: `src/index.js` (ESM).
+
+## Install and import
+
+```js
+import { decide, record, restUntil, nextRestMs, withinWorkingHours,
+         startOfLocalDay, nextLocalMidnight, normalizeTarget, ledgerKey, taskKey,
+         DEFAULT_POLICY } from 'politeness';
+```
+
+## Shape of a call
+
+```js
+const verdict = decide(policy, state, now, task);   // now is epoch ms
+state = record(state, now, task, keepDays = 30);
+state.nextRunAt = restUntil(now, policy);
+```
+
+- `policy` — partial object merged over `DEFAULT_POLICY`.
+- `state` — `{ ledger: Array<{key, action, ts}>, nextRunAt?: number, paused?: boolean }`.
+  The caller owns it; nothing is stored globally.
+- `task` — `{ action: string, target?: string }`. `target` is a URL when duplicates matter.
+
+## Verdict
+
+```ts
+{ allow: boolean, reject: boolean, retryAt: number | null, code: Code, reason: string }
+```
+
+| code | reject | meaning |
+| :--- | :--- | :--- |
+| `allow` | false | run it |
+| `duplicate` | **true** | already done on this target — discard permanently |
+| `paused` | false | operator paused the queue |
+| `resting` | false | inside the post-job rest window |
+| `outside_window` | false | outside working hours |
+| `daily_cap` | false | cap reached; `reject` is false, so retry at `retryAt` |
+
+Only `reject: true` may be discarded. Every other non-allow verdict is a `retryAt` to defer
+to.
+
+## Policy
+
+```js
+{ restMinMs: 90_000, restMaxMs: 240_000, defaultDailyCap: 15,
+  dailyCaps: { 'mail:send': 40 },          // 0 = unlimited
+  workingHours: { startHour: 8, endHour: 21 } | null,
+  timeZone: 'Africa/Lagos' | null }        // null = host zone
+```
+
+`dailyCaps` is keyed by `task.action` only. `ledgerKey` is `action:host/path`, lowercased,
+query string stripped, trailing slash removed.
+
+## Invariants
+
+- **Pure.** The only side effect is `Math.random` inside `nextRestMs`; pass a seeded `rand`
+  to make it deterministic.
+- **Immutable.** `record` returns a new state; the input is never mutated (except `nextRunAt`,
+  which is the caller's own field).
+- **Per local day.** Caps reset at the *recipient's* midnight (via `Intl` when `timeZone` is
+  set), and a 25-hour DST day is a 25-hour cap window.
+- **Duplicate-safe.** `record` is idempotent per key; recording twice does not double-count.
+
+## Gotchas an LLM usually gets wrong
+
+- Do not add `await sleep()` inside `decide`. It returns a `retryAt`; scheduling is the
+  caller's job. Adding timers makes it untestable and breaks the purity contract.
+- Do not treat `daily_cap` as a rejection. It is a deferral — dropping the task loses work.
+- Do not count the cap from `Date.now()` local day. Use the exported `startOfLocalDay`,
+  which respects `policy.timeZone`.
+- Do not build a duplicate check on the raw URL. `?utm_source=…` and a trailing slash must
+  not create a second key; use `ledgerKey`.
+- Do not use this to bypass a platform's limits. It is a *governor*: caps, hours, rests. If
+  a task is refused by the remote service, stop.
+
+## Test
+
+```bash
+npm test   # node --test, 20 assertions
+```
+
+Covers DST midnight, cap reset boundaries, duplicate canonicalisation, seeded jitter, pause
+and rest windows.
+
+## License
+
+MIT © 2026 Abdulawwal Intisor

@@ -1,0 +1,27 @@
+{
+  "name": "politeness",
+  "version": "0.1.0",
+  "description": "Pure pacing policy for scripted actions: daily caps, working hours, rest windows, duplicate rejection.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "rate-limit",
+    "throttle",
+    "scheduler",
+    "backoff",
+    "automation"
+  ],
+  "license": "MIT"
+}
