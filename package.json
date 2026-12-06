@@ -23,5 +23,17 @@
     "backoff",
     "automation"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "author": {
+    "name": "Intisor Abdulawwal",
+    "url": "https://intitech.dev"
+  },
+  "homepage": "https://github.com/intisor/politeness#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/intisor/politeness.git"
+  },
+  "bugs": {
+    "url": "https://github.com/intisor/politeness/issues"
+  }
 }

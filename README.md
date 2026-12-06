@@ -122,3 +122,7 @@ jitter.
 ## License
 
 MIT © 2026 Abdulawwal Intisor
+
+---
+
+<sub>Built by **[INTItech.dev](https://intitech.dev)** — Intisor Abdulawwal</sub>
